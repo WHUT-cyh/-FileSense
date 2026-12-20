@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FileSense · 本地智能管家</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;600;800&display=swap');
+
+  /* ─── 固定色板：有限语义 ─── */
+  :root {
+    --bg-cream: #ffe8d6;
+    --bg-peach: #ffd4b8;
+    --surface: rgba(255,255,255,.5);
+    --surface-border: rgba(180,90,40,.1);
+
+    --primary: #ff6b6b;          /* 主色：珊瑚橙 */
+    --primary-soft: rgba(255,107,107,.14);
+    --primary-hover: #ff5252;
+
+    --text-main: #3d1f08;         /* 主文字：深暖棕 */
+    --text-sub: rgba(61,31,8,.65);/* 次要文字：暖灰 */
+    --text-mute: rgba(61,31,8,.4);
+
+    --warn: #e53e3e;              /* 警示：橙红 */
+    --success: #10b981;           /* 成功：绿 */
+    --info: #3b82f6;              /* 信息：蓝 */
+
+    --line: rgba(180,90,40,.12);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg-cream);
+    color: var(--text-main);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ─── 背景：暖杏橙底 + 蜜桃晕 ─── */
+  .bg-scene {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(40% 30% at 20% 10%, rgba(255,140,80,.2), transparent 60%),
+      radial-gradient(35% 30% at 85% 90%, rgba(255,107,107,.15), transparent 60%),
+      linear-gradient(180deg, #ffe8d6 0%, #ffd4b8 100%);
+  }
+
+  /* ─── 卡片：浅色面 ─── */
+  .card {
+    background: var(--surface);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--surface-border);
+    border-radius: 16px;
+    transition: all .3s cubic-bezier(.2,.8,.2,1);
+  }
+  .card:hover {
+    background: rgba(255,255,255,.85);
+    border-color: rgba(45,27,14,.14);
+  }
+
+  .sidebar {
+    background: rgba(255,248,240,.85);
+    backdrop-filter: blur(28px);
+    border-right: 1px solid var(--line);
+  }
+
+  /* ─── 统计卡片：大数字 + 标签 ─── */
+  .stat {
+    padding: 20px 22px;
+    position: relative;
+    opacity: 0;
+    animation: rise .5s cubic-bezier(.2,.8,.2,1) forwards;
+  }
+  .stat:nth-child(1) { animation-delay: .05s; }
+  .stat:nth-child(2) { animation-delay: .12s; }
+  .stat:nth-child(3) { animation-delay: .19s; }
+  .stat:nth-child(4) { animation-delay: .26s; }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .stat-num {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: -0.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-main);
+    transition: color .3s;
+  }
+  .stat-num.has-warn { color: var(--warn); }
+
+  .stat-label {
+    font-size: 13px;
+    color: var(--text-sub);
+    margin-top: 10px;
+    font-weight: 500;
+  }
+  .stat-hint {
+    font-size: 11px;
+    color: var(--text-mute);
+    margin-top: 4px;
+  }
+
+  /* ─── 按钮层级 ─── */
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    font-weight: 600;
+    padding: 10px 20px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    transition: all .2s;
+    font-size: 14px;
+    box-shadow: 0 2px 10px rgba(255,107,107,.25);
+  }
+  .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+  .btn-primary:active { transform: translateY(0); }
+
+  .btn-secondary {
+    background: #fff;
+    color: var(--text-main);
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--surface-border);
+    cursor: pointer;
+    transition: all .2s;
+    font-size: 14px;
+  }
+  .btn-secondary:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-sub);
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all .2s;
+    font-size: 13px;
+  }
+  .btn-ghost:hover { background: rgba(45,27,14,.05); color: var(--text-main); }
+
+  /* ─── 侧边栏：线性图标 ─── */
+  .nav-item {
+    padding: 10px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all .2s;
+    font-size: 14px;
+    color: var(--text-sub);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .nav-item svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; flex-shrink: 0; }
+  .nav-item:hover { background: rgba(45,27,14,.04); color: var(--text-main); }
+  .nav-item.active {
+    color: var(--primary);
+    font-weight: 600;
+    background: var(--primary-soft);
+  }
+
+  /* ─── 文件行 ─── */
+  .file-row {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: all .15s;
+  }
+  .file-row:hover { background: rgba(255,107,107,.04); }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .tag-primary { background: var(--primary-soft); color: var(--primary); }
+  .tag-warn { background: rgba(255,60,60,.1); color: var(--warn); }
+  .tag-mute { background: rgba(45,27,14,.06); color: var(--text-mute); }
+
+  /* ─── 空状态 ─── */
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-mute);
+  }
+  .empty-state .illustration {
+    font-size: 40px;
+    margin-bottom: 12px;
+    opacity: .4;
+  }
+  .empty-state p { font-size: 13px; margin-bottom: 16px; }
+
+  .toast {
+    position: fixed; top: 20px; right: 20px;
+    padding: 12px 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    z-index: 9999;
+    animation: slideIn .3s cubic-bezier(.2,.8,.2,1);
+  }
+  .toast-success { background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.35); color: #059669; }
+  .toast-error { background: rgba(255,60,60,.12); border: 1px solid rgba(255,60,60,.35); color: var(--warn); }
+
+  @keyframes slideIn {
+    from { transform: translateX(100px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  .progress-bar {
+    height: 6px;
+    background: rgba(45,27,14,.08);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--primary);
+    border-radius: 3px;
+    transition: width .3s;
+  }
+
+  input[type="text"], input[type="password"] {
+    background: #fff;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: var(--text-main);
+    font-size: 14px;
+    outline: none;
+    transition: all .2s;
+  }
+  input[type="text"]:focus, input[type="password"]:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+  }
+
+  .sidebar { width: 224px; padding: 20px 14px; display: flex; flex-direction: column; gap: 2px; }
+  .main-content { flex: 1; padding: 28px 32px; overflow-y: auto; }
+
+  .page { display: none; }
+  .page.active { display: block; animation: pageIn .3s cubic-bezier(.2,.8,.2,1); }
+  @keyframes pageIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(45,27,14,.12); border-radius: 3px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-scene"></div>
+
+<div class="flex h-screen relative z-10">
+
+  <!-- 侧边栏 -->
+  <aside class="sidebar">
+    <div class="px-2 mb-6">
+      <img src="brand-icon-warm.jpg" alt="FileSense" style="width:44px;height:44px;border-radius:12px;margin-bottom:10px;background:#fff;padding:3px;box-shadow:0 2px 8px rgba(45,27,14,.08);">
+      <div class="text-lg font-bold" style="color:var(--text-main)">FileSense</div>
+      <div class="text-[11px]" style="color:var(--text-mute)">本地智能管家</div>
+    </div>
+    <div class="nav-item active" data-page="dashboard">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>仪表盘</span>
+    </div>
+    <div class="nav-item" data-page="files">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+      <span>文件列表</span>
+    </div>
+    <div class="nav-item" data-page="duplicates">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>重复检测</span>
+    </div>
+    <div class="nav-item" data-page="archive">
+      <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+      <span>归档执行</span>
+    </div>
+    <div class="nav-item" data-page="history">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>操作历史</span>
+    </div>
+    <div class="nav-item" data-page="settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>设置</span>
+    </div>
+  </aside>
+
+  <!-- 主内容 -->
+  <main class="main-content">
+
+    <!-- 仪表盘 -->
+    <div class="page active" id="page-dashboard">
+      <h2 class="text-[24px] font-bold mb-1" style="color:var(--text-main)">仪表盘</h2>
+      <p class="text-[13px] mb-8" style="color:var(--text-sub)">扫描本地文件，让 AI 读懂每一份资料</p>
+
+      <!-- 统计卡片 -->
+      <div class="grid grid-cols-4 gap-4 mb-6">
+        <div class="card stat">
+          <div class="stat-num" id="stat-total">0</div>
+          <div class="stat-label">已索引文件</div>
+          <div class="stat-hint" id="hint-total">完成扫描后显示数量</div>
+        </div>
+        <div class="card stat">
+          <div class="stat-num" id="stat-classified">0</div>
+          <div class="stat-label">AI 已分类</div>
+          <div class="stat-hint" id="hint-classified">扫描后点击 AI 分类</div>
+        </div>
+        <div class="card stat">
+          <div class="stat-num" id="stat-duplicates">0</div>
+          <div class="stat-label">重复文件组</div>
+          <div class="stat-hint" id="hint-duplicates">按 MD5 哈希检测</div>
+        </div>
+        <div class="card stat">
+          <div class="stat-num" id="stat-categories">0</div>
+          <div class="stat-label">文件类别</div>
+          <div class="stat-hint" id="hint-categories">AI 自动归类</div>
+        </div>
+      </div>
+
+      <!-- 扫描 + 搜索 左右并排 -->
+      <div class="grid grid-cols-2 gap-4 mb-4">
+        <div class="card p-5">
+          <h3 class="font-semibold text-[15px] mb-1">扫描目录</h3>
+          <p class="text-[12px] mb-4" style="color:var(--text-sub)">选择文件夹或粘贴本地路径</p>
+          <div class="flex gap-2 mb-3">
+            <input type="text" id="scan-dir" placeholder="选择文件夹或粘贴本地路径" class="flex-1">
+            <button class="btn-secondary" onclick="browseDir()" style="padding:10px 14px;display:flex;align-items:center;gap:6px;white-space:nowrap;">
+              <svg viewBox="0 0 24 24" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              浏览
+            </button>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn-primary" onclick="startScan()">开始扫描</button>
+            <button class="btn-secondary" id="btn-classify" onclick="classifyPending()" disabled style="opacity:.4;cursor:not-allowed;">AI 分类</button>
+          </div>
+          <div id="scan-progress-box" style="display:none;" class="mt-4">
+            <div class="flex justify-between text-[12px] mb-2" style="color:var(--text-sub)">
+              <span id="scan-progress-text">准备中...</span>
+              <span><span id="scan-scanned">0</span> 个文件 · <span id="scan-progress-pct">0%</span></span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="scan-progress-fill" style="width:0%"></div></div>
+            <button class="btn-ghost mt-2 text-[12px]" onclick="cancelScan()">取消</button>
+          </div>
+          <div id="classify-progress-box" style="display:none;" class="mt-4">
+            <div class="flex justify-between text-[12px] mb-2" style="color:var(--text-sub)">
+              <span>AI 正在分类...</span>
+              <span><span id="classify-done">0</span> / <span id="classify-total">0</span> · <span id="classify-pct">0%</span></span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="classify-fill" style="width:0%;background:linear-gradient(90deg,#ff6b6b,#ffa07a);"></div></div>
+          </div>
+        </div>
+
+        <div class="card p-5">
+          <h3 class="font-semibold text-[15px] mb-1">自然语言搜索</h3>
+          <p class="text-[12px] mb-4" style="color:var(--text-sub)">跨文件名、内容、标签检索</p>
+          <div class="flex gap-2">
+            <input type="text" id="search-input" placeholder="试试：找上周的数智编程课件" class="flex-1" onkeypress="if(event.key==='Enter')doSearch()">
+            <button class="btn-secondary" onclick="doSearch()">搜索</button>
+          </div>
+          <div class="flex gap-2 mt-3 flex-wrap">
+            <span class="tag tag-mute" style="cursor:pointer;padding:4px 12px;" onclick="fillSearch('上周的课件')">上周的课件</span>
+            <span class="tag tag-mute" style="cursor:pointer;padding:4px 12px;" onclick="fillSearch('重复的照片')">重复的照片</span>
+            <span class="tag tag-mute" style="cursor:pointer;padding:4px 12px;" onclick="fillSearch('PDF 报告')">PDF 报告</span>
+          </div>
+          <div id="search-results" class="mt-3"></div>
+        </div>
+      </div>
+
+      <!-- 最近文件 -->
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-semibold text-[15px]">最近文件</h3>
+          <button class="btn-ghost text-[12px]" onclick="switchPage('files')">查看全部 →</button>
+        </div>
+        <div id="recent-files">
+          <div class="empty-state" style="padding:20px;">
+            <div class="illustration">📂</div>
+            <p>暂无文件，完成扫描后这里显示最近处理的文件</p>
+            <button class="btn-secondary text-[13px]" onclick="switchPage('dashboard')">开始扫描</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 文件列表 -->
+    <div class="page" id="page-files">
+      <h2 class="text-[24px] font-bold mb-1">文件列表</h2>
+      <p class="text-[13px] mb-6" style="color:var(--text-sub)">所有已索引的文件，按类别筛选</p>
+      <div class="card p-3 mb-3 flex gap-2 flex-wrap" id="category-filters"></div>
+      <div class="card" id="file-list"></div>
+    </div>
+
+    <!-- 重复检测 -->
+    <div class="page" id="page-duplicates">
+      <h2 class="text-[24px] font-bold mb-1">重复检测</h2>
+      <p class="text-[13px] mb-6" style="color:var(--text-sub)">按 MD5 哈希找出完全相同的文件</p>
+      <div class="card p-4 mb-3 flex gap-2">
+        <button class="btn-secondary" onclick="refreshDuplicates()">刷新检测</button>
+        <button class="btn-primary" onclick="cleanDuplicates()">一键清理重复</button>
+      </div>
+      <div class="card" id="duplicate-list"></div>
+    </div>
+
+    <!-- 归档执行 -->
+    <div class="page" id="page-archive">
+      <h2 class="text-[24px] font-bold mb-1">归档执行</h2>
+      <p class="text-[13px] mb-6" style="color:var(--text-sub)">把已分类的文件自动整理到对应文件夹</p>
+      <div class="card p-5 mb-3">
+        <h3 class="font-semibold text-[15px] mb-3">自动归档</h3>
+        <div class="flex gap-2">
+          <input type="text" id="archive-base" placeholder="归档根目录，如 Documents/FileSense归档" class="flex-1">
+          <button class="btn-primary" onclick="confirmArchive()">开始自动归档</button>
+        </div>
+        <p class="text-[12px] mt-3" style="color:var(--text-mute)">此操作会移动文件，执行前请确认</p>
+      </div>
+      <div class="card p-4" id="archive-result"></div>
+    </div>
+
+    <!-- 操作历史 -->
+    <div class="page" id="page-history">
+      <h2 class="text-[24px] font-bold mb-1">操作历史</h2>
+      <p class="text-[13px] mb-6" style="color:var(--text-sub)">扫描、分类、删除、归档全部记录，可按类型筛选</p>
+      <div class="card p-3 mb-3 flex gap-2 flex-wrap" id="history-filters">
+        <span class="tag tag-primary" style="cursor:pointer;padding:4px 14px;" onclick="loadHistory('')">全部</span>
+        <span class="tag tag-mute" style="cursor:pointer;padding:4px 14px;" onclick="loadHistory('scan')">扫描</span>
+        <span class="tag tag-mute" style="cursor:pointer;padding:4px 14px;" onclick="loadHistory('classify')">分类</span>
+        <span class="tag tag-mute" style="cursor:pointer;padding:4px 14px;" onclick="loadHistory('delete')">删除</span>
+        <span class="tag tag-mute" style="cursor:pointer;padding:4px 14px;" onclick="loadHistory('move')">归档</span>
+      </div>
+      <div class="card" id="action-history"></div>
+    </div>
+
+    <!-- 设置 -->
+    <div class="page" id="page-settings">
+      <h2 class="text-[24px] font-bold mb-1">设置</h2>
+      <p class="text-[13px] mb-6" style="color:var(--text-sub)">配置 DeepSeek API 以启用 AI 分类</p>
+      <div class="card p-5 max-w-md">
+        <h3 class="font-semibold text-[15px] mb-4">DeepSeek API 配置</h3>
+        <label class="text-[13px] block mb-2" style="color:var(--text-sub)">API Key</label>
+        <input type="password" id="api-key-input" placeholder="sk-..." class="w-full mb-4">
+        <button class="btn-primary" onclick="saveSettings()">保存设置</button>
+        <p class="text-[12px] mt-4" style="color:var(--text-mute)">
+          没有 API Key？前往 <a href="https://platform.deepseek.com" style="color:var(--primary)" target="_blank">platform.deepseek.com</a> 获取
+        </p>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+// ─── HTTP API 封装 ─────────────────────────────────────
+async function apiGet(url) {
+  const r = await fetch(url);
+  return r.json();
+}
+async function apiPost(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body || {})
+  });
+  return r.json();
+}
+
+// ─── 导航 ───────────────────────────────────────────
+function switchPage(page) {
+  document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+  document.querySelector(`.nav-item[data-page="${page}"]`)?.classList.add('active');
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  if (page === 'files') loadFiles();
+  if (page === 'duplicates') refreshDuplicates();
+  if (page === 'history') loadHistory();
+  if (page === 'settings') loadSettings();
+  if (page === 'dashboard') refreshStats();
+}
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => switchPage(item.dataset.page));
+});
+
+// ─── Toast ─────────────────────────────────────────────
+function showToast(msg, type='success') {
+  const div = document.createElement('div');
+  div.className = 'toast toast-' + type;
+  div.textContent = msg;
+  document.getElementById('toast-container').appendChild(div);
+  setTimeout(() => div.remove(), 3000);
+}
+
+// ─── 数字滚动 ───────────────────────────────────────────
+function animateNumber(el, target, duration = 600) {
+  const start = parseInt(el.textContent) || 0;
+  const t0 = performance.now();
+  function update(now) {
+    const p = Math.min((now - t0) / duration, 1);
+    const e = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(start + (target - start) * e);
+    if (p < 1) requestAnimationFrame(update);
+  }
+  requestAnimationFrame(update);
+}
+
+// ─── 仪表盘 ─────────────────────────────────────────────
+let hasScanned = false;
+
+function setClassifyEnabled(enabled) {
+  const btn = document.getElementById('btn-classify');
+  btn.disabled = !enabled;
+  btn.style.opacity = enabled ? '1' : '.4';
+  btn.style.cursor = enabled ? 'pointer' : 'not-allowed';
+}
+
+async function refreshStats() {
+  try {
+    const s = await apiGet('/api/stats');
+    animateNumber(document.getElementById('stat-total'), s.total_files);
+    animateNumber(document.getElementById('stat-classified'), s.classified);
+    animateNumber(document.getElementById('stat-duplicates'), s.duplicates);
+    animateNumber(document.getElementById('stat-categories'), s.categories.length);
+
+    const dupEl = document.getElementById('stat-duplicates');
+    dupEl.classList.toggle('has-warn', s.duplicates > 0);
+
+    document.getElementById('hint-total').style.display = s.total_files > 0 ? 'none' : '';
+    document.getElementById('hint-classified').style.display = s.classified > 0 ? 'none' : '';
+    setClassifyEnabled(s.total_files > 0);
+  } catch(e) {}
+}
+
+let scanPollTimer = null;
+async function startScan() {
+  const dir = document.getElementById('scan-dir').value.trim();
+  if (!dir) { showToast('请输入目录路径', 'error'); return; }
+  const btn = document.querySelector('button[onclick="startScan()"]');
+  btn.disabled = true;
+  btn.textContent = '扫描中...';
+  btn.style.opacity = '.7';
+
+  const r = await apiPost('/api/scan', {dir});
+  if (!r.success) { showToast(r.error, 'error'); resetScanBtn(); return; }
+  document.getElementById('scan-progress-box').style.display = 'block';
+  pollScanState();
+}
+
+function resetScanBtn() {
+  const btn = document.querySelector('button[onclick="startScan()"]');
+  btn.disabled = false;
+  btn.textContent = '开始扫描';
+  btn.style.opacity = '1';
+}
+
+async function pollScanState() {
+  const s = await apiGet('/api/scan_state');
+  if (s.total > 0) {
+    const pct = Math.round(s.current / s.total * 100);
+    document.getElementById('scan-progress-fill').style.width = pct + '%';
+    document.getElementById('scan-progress-text').textContent = `正在扫描: ${s.path}`;
+    document.getElementById('scan-scanned').textContent = s.current;
+    document.getElementById('scan-progress-pct').textContent = pct + '%';
+  }
+  if (s.running) {
+    scanPollTimer = setTimeout(pollScanState, 400);
+  } else {
+    if (s.done) {
+      document.getElementById('scan-progress-fill').style.width = '100%';
+      document.getElementById('scan-progress-text').textContent = '扫描完成';
+      showToast(`扫描完成：${s.done.files} 个文件，${s.done.duplicates} 个重复组`);
+      refreshStats(); loadRecentFiles();
+    }
+    if (s.error) showToast(s.error, 'error');
+    resetScanBtn();
+  }
+}
+
+async function cancelScan() {
+  await apiPost('/api/cancel_scan', {});
+  if (scanPollTimer) clearTimeout(scanPollTimer);
+  showToast('扫描已取消');
+  document.getElementById('scan-progress-box').style.display = 'none';
+  resetScanBtn();
+}
+
+async function browseDir() {
+  try {
+    const r = await apiPost('/api/browse', {});
+    if (r && r.path) {
+      document.getElementById('scan-dir').value = r.path;
+    }
+  } catch(e) {
+    showToast('无法打开文件夹选择框', 'error');
+  }
+}
+
+// ─── AI 分类 ─────────────────────────────────────────────
+let classifyPollTimer = null;
+async function classifyPending() {
+  const btn = document.getElementById('btn-classify');
+  if (btn.disabled) return;
+
+  btn.disabled = true;
+  btn.textContent = '分类中...';
+  btn.style.opacity = '.7';
+
+  document.getElementById('classify-progress-box').style.display = 'block';
+  document.getElementById('classify-fill').style.width = '0%';
+  document.getElementById('classify-done').textContent = '0';
+  document.getElementById('classify-pct').textContent = '0%';
+
+  const r = await apiPost('/api/classify', {});
+  if (!r.success) {
+    showToast(r.error, 'error');
+    resetClassifyBtn();
+    document.getElementById('classify-progress-box').style.display = 'none';
+    return;
+  }
+  if (r.total === 0) {
+    showToast('没有待分类的文件');
+    resetClassifyBtn();
+    document.getElementById('classify-progress-box').style.display = 'none';
+    return;
+  }
+  document.getElementById('classify-total').textContent = r.total;
+  pollClassifyState();
+}
+
+function resetClassifyBtn() {
+  const btn = document.getElementById('btn-classify');
+  btn.disabled = false;
+  btn.textContent = 'AI 分类';
+  btn.style.opacity = '1';
+}
+
+async function pollClassifyState() {
+  const s = await apiGet('/api/classify_state');
+  if (s.total > 0) {
+    const pct = Math.round(s.current / s.total * 100);
+    document.getElementById('classify-fill').style.width = pct + '%';
+    document.getElementById('classify-done').textContent = s.current;
+    document.getElementById('classify-total').textContent = s.total;
+    document.getElementById('classify-pct').textContent = pct + '%';
+  }
+  if (s.running) {
+    classifyPollTimer = setTimeout(pollClassifyState, 500);
+  } else {
+    document.getElementById('classify-fill').style.width = '100%';
+    showToast(`分类完成：${s.current} 个文件`);
+    refreshStats(); loadFiles(); loadRecentFiles();
+    resetClassifyBtn();
+  }
+}
+
+// ─── 搜索 ───────────────────────────────────────────────
+function fillSearch(kw) {
+  document.getElementById('search-input').value = kw;
+  doSearch();
+}
+
+async function doSearch() {
+  const kw = document.getElementById('search-input').value.trim();
+  const box = document.getElementById('search-results');
+  if (!kw) { box.innerHTML = ''; return; }
+  const r = await apiPost('/api/search', {keyword: kw});
+  if (r.total === 0) {
+    box.innerHTML = '<div class="empty-state"><div class="illustration">🔍</div><p>没有找到相关文件，换个关键词试试</p></div>';
+    return;
+  }
+  box.innerHTML = renderFileList(r.files.slice(0, 5));
+}
+
+// ─── 文件列表 ─────────────────────────────────────────────
+async function openFile(path) {
+  if (!path) { showToast('文件路径为空', 'error'); return; }
+  try {
+    const r = await apiPost('/api/open_file', {path});
+    if (!r.success) showToast(r.error || '无法打开文件', 'error');
+  } catch(e) {
+    showToast('无法打开文件: ' + e, 'error');
+  }
+}
+
+function renderFileList(files) {
+  storeFiles(files);
+  if (!files || files.length === 0) {
+    return '<div class="empty-state"><div class="illustration">📁</div><p>还没有文件，先去扫描一个目录吧</p><button class="btn-primary text-[13px]" onclick="switchPage(\'dashboard\')">去扫描</button></div>';
+  }
+  return files.map((f, i) => `
+    <div class="file-row js-openable" data-index="${i}" style="cursor:pointer;" title="点击打开">
+      <div class="text-[13px] flex-1 truncate">${f.name}</div>
+      ${f.category ? `<span class="tag tag-primary">${f.category}</span>` : '<span class="tag tag-mute">待分类</span>'}
+      ${f.ai_status === 'failed' ? '<span class="tag tag-warn">AI失败</span>' : ''}
+      <div class="text-[12px] w-16 text-right" style="color:var(--text-mute)">${formatSize(f.size)}</div>
+    </div>
+  `).join('');
+}
+
+// 缓存最近一次渲染的文件列表，供事件委托取回路径
+let _lastRenderedFiles = [];
+function storeFiles(files) { _lastRenderedFiles = files || []; }
+
+// 全局事件委托：所有 .js-openable 点击都走这里
+document.addEventListener('click', function(e) {
+  const row = e.target.closest('.js-openable');
+  if (!row) return;
+  const idx = parseInt(row.dataset.index);
+  const f = _lastRenderedFiles[idx];
+  if (f && f.path) openFile(f.path);
+});
+
+function formatSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + 'K';
+  return (b/1048576).toFixed(1) + 'M';
+}
+
+async function loadFiles() {
+  const r = await apiGet('/api/files');
+  document.getElementById('file-list').innerHTML = renderFileList(r.files);
+}
+
+async function loadRecentFiles() {
+  try {
+    const r = await apiGet('/api/files');
+    const box = document.getElementById('recent-files');
+    if (r.files && r.files.length > 0) {
+      box.innerHTML = renderFileList(r.files.slice(0, 8));
+    }
+  } catch(e) {}
+}
+
+// ─── 重复检测 ─────────────────────────────────────────────
+async function refreshDuplicates() {
+  const r = await apiGet('/api/duplicates');
+  const box = document.getElementById('duplicate-list');
+  if (r.groups.length === 0) {
+    box.innerHTML = '<div class="empty-state"><div class="illustration">✨</div><p>没有发现重复文件，很干净</p></div>';
+    return;
+  }
+  box.innerHTML = r.groups.map(g => `
+    <div class="file-row">
+      <div class="text-[13px] flex-1">${g.names.split('||').join(' / ')}</div>
+      <span class="tag tag-warn">重复</span>
+    </div>
+  `).join('');
+}
+
+async function cleanDuplicates() {
+  const r = await apiGet('/api/duplicates');
+  if (r.groups.length === 0) { showToast('没有重复文件可清理'); return; }
+  if (!confirm(`将清理 ${r.groups.length} 组重复文件，每组保留一个。此操作不可撤销，确认继续？`)) return;
+  showToast('正在清理重复文件...');
+  const res = await apiPost('/api/clean_duplicates', {});
+  let msg = `已删除 ${res.deleted} 个重复文件`;
+  if (res.errors.length > 0) msg += `，${res.errors.length} 个失败`;
+  showToast(msg);
+  refreshDuplicates();
+  refreshStats();
+}
+
+// ─── 归档（二次确认） ─────────────────────────────────────
+function confirmArchive() {
+  const base = document.getElementById('archive-base').value.trim();
+  if (!base) { showToast('请输入归档根目录', 'error'); return; }
+  if (!confirm(`即将把已分类文件移动到 ${base}，此操作不可撤销。确认继续？`)) return;
+  doArchive(base);
+}
+
+async function doArchive(base) {
+  showToast('正在归档...');
+  const r = await apiPost('/api/archive', {base});
+  let html = `<div class="text-[13px]">成功移动 <b style="color:var(--primary)">${r.moved}</b> 个文件</div>`;
+  if (r.errors.length > 0) {
+    html += `<div class="text-[12px] mt-2" style="color:var(--warn)">失败 ${r.errors.length} 个：</div>`;
+    html += r.errors.map(e => `<div class="text-[12px]" style="color:var(--text-sub)">${e.file}: ${e.error}</div>`).join('');
+  }
+  document.getElementById('archive-result').innerHTML = html;
+  showToast(`归档完成：移动 ${r.moved} 个文件`);
+}
+
+// ─── 历史 ───────────────────────────────────────────────
+const ACTION_LABEL = {scan:'扫描', classify:'分类', delete:'删除', move:'归档'};
+async function loadHistory(type) {
+  const url = type ? `/api/history?type=${type}` : '/api/history';
+  const r = await apiGet(url);
+  const box = document.getElementById('action-history');
+  if (r.actions.length === 0) {
+    box.innerHTML = '<div class="empty-state"><div class="illustration">📜</div><p>还没有操作记录</p></div>';
+    return;
+  }
+  box.innerHTML = r.actions.map(a => `
+    <div class="file-row">
+      <div class="text-[12px] w-32" style="color:var(--text-mute)">${a.created_at ? a.created_at.slice(0,16) : ''}</div>
+      <div class="text-[13px] flex-1 truncate">${a.name || a.from_path || a.to_path || '系统操作'}</div>
+      <span class="tag ${a.status==='success'?'tag-primary':'tag-warn'}">${ACTION_LABEL[a.action_type] || a.action_type}</span>
+    </div>
+  `).join('');
+}
+
+// ─── 设置 ───────────────────────────────────────────────
+async function loadSettings() {
+  const s = await apiGet('/api/settings');
+  document.getElementById('api-key-input').value = s.api_key || '';
+}
+async function saveSettings() {
+  const key = document.getElementById('api-key-input').value.trim();
+  const r = await apiPost('/api/settings', {api_key: key});
+  showToast(r.message);
+}
+
+// ─── 初始化 ─────────────────────────────────────────────
+window.addEventListener('load', () => {
+  refreshStats();
+  loadRecentFiles();
+  loadSettings();
+});
+</script>
+
+</body>
+</html>
