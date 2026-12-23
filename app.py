@@ -488,9 +488,59 @@ def start_tray(window):
     return True
 
 
+# ─── 运行环境自检 ───────────────────────────────────────
+WEBVIEW2_GUID = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+
+
+def webview2_available():
+    """检查 Edge WebView2 运行时是否已安装（pywebview 6 必需）"""
+    import winreg
+    locations = [
+        (winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\\' + WEBVIEW2_GUID),
+        (winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\EdgeUpdate\Clients\\' + WEBVIEW2_GUID),
+        (winreg.HKEY_CURRENT_USER, r'SOFTWARE\Microsoft\EdgeUpdate\Clients\\' + WEBVIEW2_GUID),
+    ]
+    for root, path in locations:
+        try:
+            with winreg.OpenKey(root, path) as key:
+                version, _ = winreg.QueryValueEx(key, 'pv')
+                if version and version != '0.0.0.0':
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def show_runtime_help():
+    """缺少 WebView2 时给出可操作的提示，并尝试拉起安装程序"""
+    base = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).parent
+    setup = base / 'MicrosoftEdgeWebview2Setup.exe'
+    msg = ('缺少 Microsoft Edge WebView2 运行时，界面无法启动。\n\n'
+           '请先安装同目录下的 MicrosoftEdgeWebview2Setup.exe，再重新打开 FileSense。')
+    if setup.exists():
+        try:
+            os.startfile(str(setup))
+            msg += '\n\n已自动为你启动安装程序。'
+        except OSError:
+            pass
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+        messagebox.showinfo('FileSense · 运行环境检查', msg)
+        root.destroy()
+    except Exception:
+        print(msg)
+
+
 # ─── 启动 ───────────────────────────────────────────────
 def main():
     db.init_db()
+    if not webview2_available():
+        show_runtime_help()
+        return
     server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=scheduler_loop, daemon=True).start()
