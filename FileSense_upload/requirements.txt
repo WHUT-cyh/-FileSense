@@ -1,1 +1,6 @@
 pywebview>=4.0
+pypdf>=4.0
+python-docx>=1.1
+send2trash>=1.8
+pystray>=0.19
+Pillow>=9.0

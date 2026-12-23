@@ -1,6 +1,6 @@
 """
 FileSense · 归档执行器
-执行文件重命名、移动、删除重复文件
+执行文件重命名、移动、删除重复文件、撤销归档
 """
 import os
 import shutil
@@ -51,13 +51,37 @@ def move_file(file_id: int, old_path: str, target_dir: str):
         return False, f"移动失败: {str(e)[:100]}", None
 
 
+def restore_file(current_path: str, original_path: str):
+    """
+    撤销归档：把文件移回归档前的路径
+    返回 (success, error_msg, new_path)
+    """
+    src, dst = Path(current_path), Path(original_path)
+    if not src.exists():
+        return False, "文件已不在归档位置", None
+    if dst.exists():
+        return False, "原位置已存在同名文件", None
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dst))
+        return True, None, str(dst)
+    except PermissionError:
+        return False, "文件被占用或权限不足，无法还原", None
+    except OSError as e:
+        return False, f"还原失败: {str(e)[:100]}", None
+
+
 def delete_file(file_id: int, path: str):
     """
-    删除文件（用于清理重复文件）
+    删除文件（用于清理重复文件），优先移入回收站
     返回 (success, error_msg)
     """
     try:
-        os.remove(path)
+        try:
+            from send2trash import send2trash
+            send2trash(path)
+        except ImportError:
+            os.remove(path)
         return True, None
     except PermissionError:
         return False, "文件被占用，无法删除"
